@@ -1,0 +1,65 @@
+services:
+  db:
+    image: pgvector/pgvector:pg16        # Postgres 16 + pgvector (used in later steps)
+    environment:
+      POSTGRES_USER: handpicked
+      POSTGRES_PASSWORD: handpicked
+      POSTGRES_DB: handpicked
+    ports:
+      - "5432:5432"                      # optional: lets you attach a DB GUI from the host
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U handpicked -d handpicked"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Optional local LLM. Only starts with:  docker compose --profile ollama up -d
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama        # downloaded models live here
+    # NVIDIA GPU (needs the NVIDIA container toolkit): uncomment for much faster responses
+    # deploy:
+    #   resources:
+    #     reservations:
+    #       devices:
+    #         - driver: nvidia
+    #           count: all
+    #           capabilities: [gpu]
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+    command: sh scripts/dev-entrypoint.sh
+    depends_on:
+      db:
+        condition: service_healthy
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      DATABASE_URL: postgresql://handpicked:handpicked@db:5432/handpicked?schema=public
+      AUTH_SECRET: ${AUTH_SECRET:-dev-only-insecure-secret-change-me}
+      AUTH_URL: http://localhost:3000
+      AUTH_TRUST_HOST: "true"
+      OLLAMA_BASE_URL: http://ollama:11434/v1
+      WATCHPACK_POLLING: "true"          # reliable hot reload on Docker Desktop (Mac/Windows)
+      NEXT_TELEMETRY_DISABLED: "1"
+    ports:
+      - "3000:3000"
+    volumes:
+      - .:/app                           # your code, editable from the host
+      - node_modules:/app/node_modules   # container-only deps: nothing installed on the host
+      - next_cache:/app/.next
+
+volumes:
+  pgdata:
+  ollama_data:
+  node_modules:
+  next_cache:
