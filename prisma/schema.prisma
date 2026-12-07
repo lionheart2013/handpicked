@@ -1,0 +1,117 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CANDIDATE
+  EMPLOYER
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?   // null for Google/Facebook-only accounts
+  role          Role?     // null until chosen (OAuth users pick it in onboarding)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts          Account[]
+  candidateProfile  CandidateProfile?
+  employerProfile   EmployerProfile?
+}
+
+// Required by the Auth.js Prisma adapter (stores Google/Facebook links)
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+model CandidateProfile {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  headline  String?
+  location  String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model EmployerProfile {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  companyName String
+  website     String?
+  createdAt   DateTime @default(now())
+  jobs        Job[]
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+enum JobStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+model Job {
+  id             String    @id @default(cuid())
+  employerId     String
+  status         JobStatus @default(DRAFT)
+  spec           Json      @default("{}")   // JobSpec (validated in code)
+  rubric         Json?                      // Rubric (weights sum to 100)
+  rubricApproved Boolean   @default(false)  // employer must approve before publishing
+  version        Int       @default(0)      // bumps on every spec/rubric write; lets the UI ignore stale updates
+  messages       Json      @default("[]")   // assistant conversation (UI messages)
+  publishedAt    DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  employer EmployerProfile @relation(fields: [employerId], references: [id], onDelete: Cascade)
+  aiRuns   AiRun[]
+
+  @@index([employerId, status])
+}
+
+// Audit log: one row per assistant turn
+model AiRun {
+  id            String   @id @default(cuid())
+  jobId         String?
+  kind          String
+  model         String
+  promptVersion String
+  toolCalls     Json
+  usage         Json?
+  createdAt     DateTime @default(now())
+
+  job Job? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+}
