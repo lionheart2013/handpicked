@@ -1,7 +1,10 @@
 # HandPicked
 
-Finding freelancers with an AI assistant instead of a form. Clients describe the specialist they need in chat, and the assistant builds the gig post and a scoring rubric. Freelancers apply with a cv, portfolio, a short video, and a proposal.
+AI-assisted matching for freelance projects. Describe the work, get a handpicked shortlist.
 
+Clients describe the specialist they need in a chat instead of filling in a form. An AI assistant turns that into a clear project post and a weighted scoring rubric, which the client approves. Freelancers apply with a CV, a short video and a cover letter, and a person makes the final decision.
+
+---
 **Stack:** Next.js 15 (App Router) · TypeScript · PostgreSQL + Prisma · Auth.js · Vercel AI SDK · Docker
 
 The only thing you need on your machine is **Docker** (Compose v2.24+). No Node, npm, Postgres or Prisma on the host.
