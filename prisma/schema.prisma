@@ -63,6 +63,8 @@ model CandidateProfile {
   location  String?
   createdAt DateTime @default(now())
 
+  applications Application[]
+  assets       ApplicationAsset[]
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
@@ -93,13 +95,26 @@ model Job {
   version        Int       @default(0)      // bumps on every spec/rubric write; lets the UI ignore stale updates
   messages       Json      @default("[]")   // assistant conversation (UI messages)
   publishedAt    DateTime?
+
+  // Denormalized from `spec` for fast browse/search (kept in sync by src/lib/job-search.ts)
+  title           String?
+  location        String?
+  workArrangement String?
+  employmentType  String?
+  seniority       String?
+  salaryMin       Int?
+  salaryMax       Int?
+  searchText      String  @default("") @db.Text
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
 
   employer EmployerProfile @relation(fields: [employerId], references: [id], onDelete: Cascade)
   aiRuns   AiRun[]
+  applications Application[]
+  assets       ApplicationAsset[]
 
   @@index([employerId, status])
+  @@index([status, publishedAt])
 }
 
 // Audit log: one row per assistant turn
@@ -114,4 +129,50 @@ model AiRun {
   createdAt     DateTime @default(now())
 
   job Job? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  WITHDRAWN
+}
+
+enum AssetKind {
+  CV
+  VIDEO
+}
+
+model Application {
+  id          String            @id @default(cuid())
+  jobId       String
+  candidateId String
+  coverLetter String            @db.Text
+  status      ApplicationStatus @default(SUBMITTED)
+  aiConsentAt DateTime          // candidate agreed to AI-assisted evaluation (human makes the final decision)
+  submittedAt DateTime          @default(now())
+
+  job       Job                @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  candidate CandidateProfile   @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  assets    ApplicationAsset[]
+
+  @@unique([jobId, candidateId]) // one application per candidate per job
+  @@index([candidateId, submittedAt])
+}
+
+model ApplicationAsset {
+  id            String    @id @default(cuid())
+  candidateId   String
+  jobId         String
+  applicationId String?   // null until the application is submitted
+  kind          AssetKind
+  storageKey    String    @unique
+  fileName      String
+  contentType   String
+  sizeBytes     Int?      // verified against storage at submit time
+  createdAt     DateTime  @default(now())
+
+  candidate   CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  job         Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  application Application?     @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+
+  @@index([candidateId, jobId])
 }
