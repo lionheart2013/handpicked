@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/prisma";
+import { searchFields } from "@/lib/job-search";
 import { jobSpecSchema, mergeSpec, missingFields, type JobSpec } from "@/lib/job-spec";
 
 async function requireEmployer() {
@@ -36,7 +37,7 @@ export async function saveSpecAction(jobId: string, input: unknown) {
   const spec: JobSpec = mergeSpec({}, parsed.data);
   const job = await prisma.job.update({
     where: { id: jobId },
-    data: { spec: spec as Prisma.InputJsonValue, version: { increment: 1 } },
+    data: { spec: spec as Prisma.InputJsonValue, ...searchFields(spec), version: { increment: 1 } },
   });
   return { version: job.version, spec };
 }
@@ -54,7 +55,7 @@ export async function publishJobAction(jobId: string) {
   if (missingFields(job.spec as unknown as JobSpec).length || !job.rubric || !job.rubricApproved) {
     throw new Error("Complete the details and approve the rubric before publishing");
   }
-  await prisma.job.update({ where: { id: jobId }, data: { status: "PUBLISHED", publishedAt: new Date() } });
+  await prisma.job.update({ where: { id: jobId }, data: { status: "PUBLISHED", publishedAt: new Date(), ...searchFields(job.spec as unknown as JobSpec) } });
   redirect(`/employer/jobs/${jobId}`); // lands on the share page
 }
 
@@ -66,7 +67,7 @@ export async function setJobStatusAction(jobId: string, status: "PUBLISHED" | "C
     where: { id: jobId, employerId: profile.id, status: { in: ["PUBLISHED", "CLOSED"] } },
   });
   if (!job) throw new Error("Job not found");
-  await prisma.job.update({ where: { id: jobId }, data: { status } });
+  await prisma.job.update({ where: { id: jobId }, data: { status, ...searchFields(job.spec as unknown as JobSpec) } });
   revalidatePath(`/employer/jobs/${jobId}`);
   revalidatePath(`/jobs/${jobId}`);
   revalidatePath("/employer/dashboard");

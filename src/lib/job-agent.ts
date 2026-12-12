@@ -5,6 +5,7 @@ import { prisma } from "./prisma";
 import { model } from "./ai";
 import { RUBRIC_SYSTEM } from "./prompts";
 import { checkInclusiveLanguage } from "./inclusive-language";
+import { searchFields } from "./job-search";
 import { jobSpecSchema, mergeSpec, missingFields, normalizeWeights, rubricSchema, type JobSpec } from "./job-spec";
 
 const json = (v: unknown) => v as Prisma.InputJsonValue;
@@ -26,7 +27,7 @@ export function buildTools(jobId: string) {
         const spec = mergeSpec(current, patch);
         const job = await prisma.job.update({
           where: { id: jobId },
-          data: { spec: json(spec), version: { increment: 1 } },
+          data: { spec: json(spec), ...searchFields(spec), version: { increment: 1 } },
         });
         return { version: job.version, spec, missing: missingFields(spec) };
       },
